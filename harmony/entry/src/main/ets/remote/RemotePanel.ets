@@ -8,6 +8,9 @@ import { randomId } from './crypto/Bytes';
 
 @Component
 export struct RemotePanel {
+  @StorageLink('nativeSafeTop') private safeTop: number = 0;
+  @StorageLink('nativeSafeBottom') private safeBottom: number = 0;
+
   dark: boolean = false;
   fixture: string = '';
   register: (panel: RemotePanel) => void = () => {};
@@ -237,9 +240,12 @@ export struct RemotePanel {
     this.hostLabel = '演示电脑';
     this.session = 'sample';
     this.more = true;
+    const question = new RemoteLine();
+    question.user = true;
+    question.text = '发布前帮我检查一下断线重连，确认消息不会重复发送。';
     const row = new RemoteLine();
-    row.text = '已读取变更，等待运行测试。';
-    this.lines = [row];
+    row.text = '已读取变更，准备运行两项测试。\n\n1. 断线后恢复会话历史。\n2. 发送后丢失回执时，不自动重发消息。';
+    this.lines = [question, row];
     this.approval = '执行单元测试';
     this.running = true;
   }
@@ -440,6 +446,7 @@ export struct RemotePanel {
           if (this.fixture) { this.action('模拟断线', 'drop', () => this.lost()) }
         }
       }
-    }.padding(16).height('100%').width('100%').backgroundColor(NativeDesign.base(this.dark))
+    }.padding({ top: this.safeTop + 8, bottom: this.safeBottom + 8, left: 16, right: 16 })
+      .height('100%').width('100%').backgroundColor(NativeDesign.base(this.dark))
   }
 }

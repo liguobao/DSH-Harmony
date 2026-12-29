@@ -26,7 +26,7 @@ const hooks = registerHooks({
     if (url.endsWith('/RemotePanel.ets')) {
       raw = raw.split('  @Builder')[0].replace(/^import .*NativeDesign.*$/m,'')
         .replace('@Component','class Scroller {}').replace('export struct','export class')
-        .replaceAll('@State ', '') + '}';
+        .replace(/@StorageLink\([^)]*\) /g, '').replaceAll('@State ', '') + '}';
     }
     const source = stripTypeScriptTypes(raw) + [...raw.matchAll(/export interface (\w+)/g)]
       .map(([,name]) => 'export const ' + name + '=undefined;').join('');
