@@ -2876,7 +2876,13 @@ test('PDF and HTML preview source contracts use bounded native surfaces', () => 
   assert.match(preview, /PdfView\(\{[\s\S]{0,220}controller: this\.pdfController/);
   assert.match(preview, /loadDocument\(target\)/);
   assert.match(preview, /releaseDocument\(\)/);
-  assert.match(preview, /fileIo\.unlinkSync\(this\.pdfUri\)/);
+  assert.match(preview, /fileIo\.unlink\(this\.pdfUri\)\.catch/);
+  assert.doesNotMatch(preview, /fileIo\.(?:openSync|writeSync|closeSync|unlinkSync)\(/);
+  assert.match(preview, /await fileIo\.write\(file\.fd, buffer\)[\s\S]{0,120}written !== buffer\.byteLength/);
+  assert.match(preview, /finally \{\s*await fileIo\.close\(file\);\s*\}/);
+  assert.match(preview, /catch \(error\) \{\s*await fileIo\.unlink\(path\)\.catch[\s\S]{0,80}throw error/);
+  assert.match(preview,
+    /const path: string = await this\.materializePdf\(context, content\);[\s\S]{0,180}generation !== this\.generation[\s\S]{0,100}await fileIo\.unlink\(path\)[\s\S]{0,100}return;[\s\S]{0,60}this\.pdfUri = path/);
   assert.doesNotMatch(preview, /filePreview\.openPreview/);
   assert.doesNotMatch(preview, /setRenderMode|PresetRenderMode/);
   assert.match(preview, /\.backgroundColor\(NativeDesign\.subtleSurface\(this\.dark\)\)/);
@@ -3772,6 +3778,20 @@ test('sent-image lightbox exposes the shared download and close actions', () => 
   const source=readFileSync(new URL('../../harmony/entry/src/main/ets/components/NativeImageLightbox.ets', import.meta.url),'utf8');
   assert.match(source,/glyph: 'download-outline'[\s\S]{0,240}accessibilityText\('下载图片'\)[\s\S]{0,80}saveToGallery\(\)/);
   assert.match(source,/DSHIcon\(\{ glyph: 'close-outline',[\s\S]{0,260}accessibilityText\('关闭图片预览'\)/);
+});
+
+test('lightbox image saving uses asynchronous complete writes and always cleans temporary files', () => {
+  const source = readFileSync(new URL('../../harmony/entry/src/main/ets/components/NativeImageLightbox.ets', import.meta.url), 'utf8');
+  const start = source.indexOf('private async saveToGallery()');
+  const end = source.indexOf('private closeIfOutside(', start);
+  assert.ok(start >= 0 && end > start);
+  const save = source.slice(start, end);
+  assert.doesNotMatch(save, /fileIo\.(?:openSync|writeSync|closeSync|unlinkSync)\(/);
+  assert.match(save, /const buffer: ArrayBuffer = this\.bytes\.buffer as ArrayBuffer;[\s\S]{0,160}await fileIo\.open\(path/);
+  assert.match(save, /await fileIo\.write\(output\.fd, buffer\)[\s\S]{0,120}written !== buffer\.byteLength/);
+  assert.match(save,
+    /finally \{\s*await fileIo\.close\(output\);\s*\}\s*if \(!this\.mounted\) return;[\s\S]{0,400}showAssetsCreationDialog\(/);
+  assert.match(save, /finally \{\s*try \{ await fileIo\.unlink\(path\); \} catch \(_\) \{\}\s*if \(this\.mounted\) this\.saving = false;/);
 });
 
 test('virtual native text windows reconstruct complete Unicode without splitting surrogate pairs', () => {

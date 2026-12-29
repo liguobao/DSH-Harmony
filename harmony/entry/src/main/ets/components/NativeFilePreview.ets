@@ -154,7 +154,7 @@ export struct NativeFilePreview {
     try { this.pdfController.releaseDocument(); } catch (_) {}
     this.pdfLoaded = false;
     if (this.pdfUri) {
-      try { fileIo.unlinkSync(this.pdfUri); } catch (_) {}
+      fileIo.unlink(this.pdfUri).catch((): void => {});
       this.pdfUri = '';
     }
   }
@@ -392,12 +392,19 @@ export struct NativeFilePreview {
   private async materializePdf(context: common.UIAbilityContext,
     content: NativeFileContent): Promise<string> {
     const path = context.cacheDir + '/dsh-pdf-' + util.generateRandomUUID() + '.pdf';
-    const file = fileIo.openSync(path,
+    const file: fileIo.File = await fileIo.open(path,
       fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
     try {
-      fileIo.writeSync(file.fd, content.bytes.buffer as ArrayBuffer);
-    } finally {
-      fileIo.closeSync(file);
+      try {
+        const buffer: ArrayBuffer = content.bytes.buffer as ArrayBuffer;
+        const written: number = await fileIo.write(file.fd, buffer);
+        if (written !== buffer.byteLength) throw new Error('Incomplete PDF write');
+      } finally {
+        await fileIo.close(file);
+      }
+    } catch (error) {
+      await fileIo.unlink(path).catch((): void => {});
+      throw error as Error;
     }
     return path;
   }
@@ -457,8 +464,12 @@ export struct NativeFilePreview {
     this.expectedBytes = content.totalBytes;
     this.bytesLabel = content.totalBytes >= 0 ? this.formatBytes(content.totalBytes) : '';
     this.releasePdf();
-    this.pdfUri = await this.materializePdf(context, content);
-    if (!this.mounted || generation !== this.generation) return;
+    const path: string = await this.materializePdf(context, content);
+    if (!this.mounted || generation !== this.generation) {
+      await fileIo.unlink(path).catch((): void => {});
+      return;
+    }
+    this.pdfUri = path;
     this.loading = false;
   }
   private async loadHtml(generation: number): Promise<void> {

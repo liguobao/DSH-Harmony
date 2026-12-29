@@ -319,12 +319,17 @@ export struct NativeImageLightbox {
     this.saving = true;
     const extension = this.mediaExtension();
     const path = this.context.cacheDir + '/dsh-image-' + util.generateRandomUUID() + '.' + extension;
-    let output: fileIo.File | null = null;
+    const buffer: ArrayBuffer = this.bytes.buffer as ArrayBuffer;
     try {
-      output = fileIo.openSync(path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-      fileIo.writeSync(output.fd, this.bytes.buffer as ArrayBuffer);
-      fileIo.closeSync(output);
-      output = null;
+      const output: fileIo.File = await fileIo.open(path,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        const written: number = await fileIo.write(output.fd, buffer);
+        if (written !== buffer.byteLength) throw new Error('Incomplete image write');
+      } finally {
+        await fileIo.close(output);
+      }
+      if (!this.mounted) return;
       const config: photoAccessHelper.PhotoCreationConfig = {
         title: BuildInfo.appFilePrefix + '-' + Date.now(),
         fileNameExtension: extension,
@@ -346,8 +351,7 @@ export struct NativeImageLightbox {
         });
       }
     } finally {
-      if (output) fileIo.closeSync(output);
-      try { fileIo.unlinkSync(path); } catch (_) {}
+      try { await fileIo.unlink(path); } catch (_) {}
       if (this.mounted) this.saving = false;
     }
   }
